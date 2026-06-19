@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>洛克王国世界 · 梯队人气投票</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        brand: { deep: '#1565C0', sky: '#42A5F5', green: '#66BB6A', gold: '#FFD600' },
+        tier: { t0: '#FFD600', t1: '#FF6D00', t2: '#42A5F5', candidate: '#AB47BC', others: '#9E9E9E' }
+      }
+    }
+  }
+}
+</script>
+<style>
+  :root {
+    --deep: #1565C0; --sky: #42A5F5; --green: #66BB6A; --gold: #FFD600;
+    --bg-start: #F0F8FF; --bg-end: #E3F2FD;
+  }
+  body { font-family: 'PingFang SC','Microsoft YaHei',sans-serif; background: linear-gradient(180deg, var(--bg-start), var(--bg-end)); min-height: 100vh; margin: 0; }
+
+  /* Tier section — row layout */
+  .tier-section {
+    display: flex; border-bottom: 1px solid #d0d7e2;
+    min-height: var(--row-h, 120px);
+  }
+  .tier-section:last-child { border-bottom: none; }
+  .tier-label {
+    width: 64px; flex-shrink: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    color: #fff; font-weight: 800; user-select: none;
+    padding: 4px 1px;
+  }
+  .tier-label .tier-name { font-size: 13px; line-height: 1.2; text-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+  .tier-label .tier-desc { font-size: 8px; opacity: 0.85; line-height: 1.2; }
+  .tier-label .tier-count { font-size: 9px; opacity: 0.7; }
+  .tier-cards-row {
+    flex: 1; min-width: 0; display: flex; flex-wrap: wrap;
+    align-items: flex-start; align-content: flex-start;
+    background: #fafbfc;
+  }
+
+  /* Pet card */
+  .pet-card {
+    display: flex; flex-direction: column; align-items: center;
+    cursor: pointer; position: relative; padding: 2px 2px 1px 2px;
+    transition: all 0.15s; width: var(--row-h, 120px);
+    border-right: 1px solid #eef2f7; border-bottom: 1px solid #eef2f7;
+  }
+  .pet-card:hover { background: #f0f4ff; transform: scale(1.03); z-index: 1; box-shadow: 0 4px 16px rgba(21,101,192,0.15); }
+  .pet-card .avatar-wrap {
+    width: calc(var(--row-h, 120px) - 28px);
+    height: calc(var(--row-h, 120px) - 28px);
+    border-radius: 4px; padding: 1px;
+    background: linear-gradient(135deg, var(--sky), var(--deep));
+  }
+  .pet-card .avatar { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; background: #f0f4ff; }
+  .pet-card .name {
+    font-size: 10px; font-weight: 700; color: #1a1a1a; margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: calc(var(--row-h, 120px) - 10px); line-height: 1.2;
+  }
+
+  /* Card badges */
+  .card-rank {
+    position: absolute; top: 3px; left: 3px; background: rgba(0,0,0,0.6);
+    color: #fff; border-radius: 3px; padding: 0px 3px; font-size: 8px;
+    font-weight: 700; line-height: 1.6;
+  }
+  .card-votes {
+    position: absolute; top: 3px; right: 3px; background: #fff;
+    color: #1565C0; border-radius: 3px; padding: 0px 3px;
+    font-size: 8px; font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    line-height: 1.6;
+  }
+
+  /* Toolbar */
+  #toolbar { border-radius: 0; }
+
+  /* Sidebar */
+  .sidebar-inner { border-radius: 0 !important; }
+
+  /* Modal */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 999;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    backdrop-filter: blur(4px);
+  }
+  .modal-content {
+    background: #fff; border-radius: 16px; max-width: 580px; width: 100%; max-height: 90vh;
+    overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.2); padding: 20px;
+    position: relative;
+  }
+  .modal-content-wide { max-width: 620px; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
+  .sidebar-list::-webkit-scrollbar { width: 3px; }
+  .sidebar-list::-webkit-scrollbar-track { background: transparent; }
+  .sidebar-list::-webkit-scrollbar-thumb { background: #ddd; border-radius: 2px; }
+
+  /* Dark theme */
+  body.dark { background: linear-gradient(180deg, #0d1b2a, #1b2838); }
+  body.dark .tier-section { border-color: #2a3648; }
+  body.dark .tier-cards-row { background: #1a2332; }
+  body.dark .pet-card { background: #243447; border-color: #2a3648; }
+  body.dark .pet-card:hover { background: #1e3350; }
+  body.dark .pet-card .name { color: #e0e0e0; }
+  body.dark .card-votes { background: #1a2744; color: #64B5F6; }
+  body.dark .modal-content { background: #1a2332; color: #e0e0e0; }
+  body.dark input, body.dark select { background: #243447; color: #e0e0e0; border-color: #333; }
+  body.dark #toolbar { background: rgba(26,35,50,0.95); }
+  body.dark .sidebar-inner { background: #1a2332; }
+  body.dark .hover\:bg-gray-50:hover { background: rgba(255,255,255,0.04); }
+  body.dark .bg-blue-50 { background: #1a2744; }
+  body.dark .bg-yellow-50 { background: #2a2414; }
+  body.dark .bg-purple-50 { background: #261e30; }
+  body.dark .bg-gray-50 { background: #1e2938; }
+  body.dark .text-gray-400 { color: #8899aa; }
+  body.dark .text-gray-500 { color: #8899aa; }
+  body.dark .border-gray-100 { border-color: #2a3648; }
+  body.dark .border-gray-200 { border-color: #2a3648; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .main-layout { flex-direction: column !important; }
+    .main-layout { flex-direction: column !important; height: auto !important; }
+    .sidebar { position: static !important; width: 100% !important; height: auto !important; }
+    #tierContainer { width: auto !important; height: auto !important; overflow: visible !important; }
+    .tier-section { --row-h: 80px; }
+    .tier-cards-row { max-width: none; }
+    .tier-label { width: 48px; }
+    .tier-label .tier-name { font-size: 10px; }
+    .tier-label .tier-desc { font-size: 7px; }
+  }
+</style>
+</head>
+<body class="min-h-screen m-0">
+
+<div id="app" class="max-w-[1440px] mx-auto p-0">
+
+  <!-- ====== TOP TOOLBAR ====== -->
+  <div class="flex flex-wrap items-center justify-between gap-1 mb-1 bg-white/80 backdrop-blur px-2 py-1 sticky top-0 z-50" id="toolbar">
+    <div class="flex items-center gap-1">
+      <span class="text-lg"></span>
+      <h1 class="text-base font-extrabold text-[#1565C0] hidden sm:block">洛克王国世界投票</h1>
+      <h1 class="text-sm font-extrabold text-[#1565C0] sm:hidden">洛克投票</h1>
+    </div>
+    <div class="flex flex-wrap items-center gap-1">
+      <input id="searchInput" type="text" placeholder="搜索" class="px-2 py-1 rounded-lg border border-gray-200 text-xs w-24 sm:w-32 outline-none focus:border-[#42A5F5] transition bg-white">
+      <select id="filterEl" class="px-1 py-1 rounded-lg border border-gray-200 text-xs outline-none focus:border-[#42A5F5] bg-white">
+        <option value="全部">全部</option>
+      </select>
+      <button onclick="toggleTheme()" class="px-1.5 py-1 rounded-lg border border-gray-200 text-xs bg-white hover:bg-gray-50 transition" title="切换明暗主题">🌓</button>
+      <button onclick="openHistory()" class="px-1.5 py-1 rounded-lg border border-gray-200 text-xs bg-white hover:bg-gray-50 transition" title="记录">📋</button>
+      <button onclick="clearAllVotes()" class="px-1.5 py-1 rounded-lg border border-red-200 text-xs bg-white hover:bg-red-50 text-red-500 transition" title="清除全部投票">🗑</button>
+      <span class="text-[10px] text-gray-400">剩余<span class="font-bold text-[#FFD600] text-xs" id="remainCount">999999</span>票</span>
+    </div>
+  </div>
+
+  <!-- ====== MAIN LAYOUT ====== -->
+  <div class="flex gap-0 items-start main-layout" style="height:calc(100vh - 48px)">
+
+    <!-- LEFT: Tier Sections -->
+    <div class="flex-shrink-0 min-w-0 h-full overflow-y-auto" id="tierContainer" style="width:calc(64px + 5 * var(--row-h, 120px) + 5px)"></div>
+
+    <!-- RIGHT: Sidebar -->
+    <div class="flex-1 min-w-0 h-full sidebar" id="sidebarContainer"></div>
+
+  </div>
+</div>
+
+<!-- ====== IMAGE MODAL ====== -->
+<div id="imageModal" class="modal-overlay hidden" onclick="if(event.target===this)closeImageModal()">
+  <div class="modal-content modal-content-wide" id="imageModalContent"></div>
+</div>
+
+<!-- ====== HISTORY MODAL ====== -->
+<div id="historyModal" class="modal-overlay hidden" onclick="if(event.target===this)closeHistory()">
+  <div class="modal-content max-w-md" id="historyContent"></div>
+</div>
+
+<!-- ====== TOAST ====== -->
+<div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[1000] hidden"></div>
+
+<script src="js/config.js"></script>
+<script src="js/pet-data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
