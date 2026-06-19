@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>洛克王国世界 - Wiki风人气投票站</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        /* 参考B站Wiki的深邃夜空底色 */
+        body {
+            background-color: #030a1c;
+            background-image: 
+                radial-gradient(circle at 50% 0%, #0c2340 0%, transparent 70%),
+                radial-gradient(circle at 0% 100%, #051923 0%, transparent 50%);
+            background-attachment: fixed;
+            color: #e2e8f0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        /* Wiki专属：复古金边魔法面板 */
+        .wiki-panel {
+            background: rgba(8, 20, 38, 0.85);
+            border: 1px solid #1e3a61;
+            box-shadow: inset 0 0 12px rgba(0, 240, 255, 0.1);
+        }
+
+        /* 致敬Wiki首页的金色装饰线条 */
+        .wiki-header-title {
+            position: relative;
+            border-bottom: 2px solid #dca74e;
+        }
+        .wiki-header-title::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            left: 0;
+            width: 10px;
+            height: 8px;
+            background: #dca74e;
+            transform: rotate(45deg);
+        }
+
+        /* 属性按钮：Wiki小方块风格 */
+        .attr-btn {
+            background: #091629;
+            border: 1px solid #1e3a61;
+            transition: all 0.2s ease;
+        }
+        .attr-btn:hover {
+            border-color: #dca74e;
+            color: #dca74e;
+        }
+        .attr-btn.active {
+            background: linear-gradient(135deg, #102a45 0%, #0f3334 100%);
+            border-color: #dca74e;
+            color: #fff;
+            box-shadow: 0 0 8px rgba(220, 167, 78, 0.4);
+        }
+
+        /* 优化排行榜滚动条 */
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #030a1c; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #1e3a61; border-radius: 2px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #dca74e; }
+    </style>
+</head>
+<body class="p-3 md:p-6 text-sm">
+
+    <div id="app" class="max-w-7xl mx-auto">
+        
+        <div class="wiki-panel rounded border-2 border-[#1e3a61] p-6 mb-6 flex flex-col md:flex-row items-center justify-between gap-6 bg-[url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1000')] bg-cover bg-center relative overflow-hidden">
+            <div class="absolute inset-0 bg-slate-950/80 z-0"></div>
+            
+            <div class="relative z-10">
+                <div class="inline-block bg-[#dca74e] text-slate-950 text-xs font-bold px-2 py-0.5 mb-2 rounded-sm">社区联动项目</div>
+                <h1 class="text-2xl md:text-3xl font-serif font-bold text-[#dca74e] tracking-wide">
+                    洛克王国世界 · 精灵档案人气榜
+                </h1>
+                <p class="text-gray-400 text-xs mt-1.5 max-w-xl">
+                    欢迎来到由小洛克们共同编辑维护的共创投票站。你可以点击卡片上的“✍️编辑名称”直接更正译名或代称，为心中的伙伴打榜拉票！
+                </p>
+            </div>
+            
+            <div class="relative z-10 flex gap-4 text-center">
+                <div class="bg-black/40 px-4 py-2 rounded border border-slate-800">
+                    <span class="text-gray-500 text-[11px] block">已收录精灵</span>
+                    <span class="text-xl font-mono text-cyan-400 font-bold">{{ pets.length }}</span>
+                </div>
+                <div class="bg-black/40 px-4 py-2 rounded border border-slate-800">
+                    <span class="text-gray-500 text-[11px] block">全服总票数</span>
+                    <span class="text-xl font-mono text-[#dca74e] font-bold">{{ totalVotes }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+            
+            <div class="lg:col-span-3 space-y-6">
+                
+                <div class="wiki-panel p-4 rounded">
+                    <div class="mb-4">
+                        <div class="wiki-header-title pb-1 mb-3 flex justify-between items-center">
+                            <span class="text-[#dca74e] font-bold text-xs flex items-center gap-1">🔮 精灵属性检索</span>
+                            <button @click="resetAttributes" class="text-[11px] text-cyan-400 hover:text-cyan-300">⚡ 全选/反选</button>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button 
+                                v-for="attr in allAttributes" 
+                                :key="attr"
+                                @click="toggleAttribute(attr)"
+                                :class="['attr-btn px-2.5 py-1 text-xs rounded-sm transition-all', 
+                                         selectedAttributes.includes(attr) ? 'active' : 'text-gray-400']"
+                            >
+                                {{ attr }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <span class="text-gray-400 text-xs block mb-1">🔍 关键字检索</span>
+                            <input v-model="searchQuery" type="text" placeholder="输入精灵名字..." class="w-full bg-[#051124] border border-[#1e3a61] rounded px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#dca74e]">
+                        </div>
+                        <div>
+                            <span class="text-gray-400 text-xs block mb-1">📅 上线时代</span>
+                            <select v-model="selectedYear" class="w-full bg-[#051124] border border-[#1e3a61] rounded px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#dca74e]">
+                                <option value="">全部公测版本</option>
+                                <option value="2010">2010年（页游经典情怀）</option>
+                                <option value="2026">2026年（手游3D新生）</option>
+                            </select>
+                        </div>
+                        <div>
+                            <span class="text-gray-400 text-xs block mb-1">📊 结果排序</span>
+                            <select v-model="sortBy" class="w-full bg-[#051124] border border-[#1e3a61] rounded px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#dca74e]">
+                                <option value="votesDesc">票数从高到低 (热门)</option>
+                                <option value="votesAsc">票数从低到高 (冷门)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                    <div 
+                        v-for="pet in filteredPets" 
+                        :key="pet.id"
+                        class="wiki-panel rounded flex flex-col justify-between overflow-hidden group hover:border-[#dca74e] transition-colors"
+                    >
+                        <div class="relative bg-slate-950 h-40 overflow-hidden cursor-pointer" @click="openDetail(pet)">
+                            <img :src="pet.img" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+                            <div class="absolute top-0 left-0 bg-[#0f3334] text-emerald-300 text-[10px] px-2 py-0.5 border-r border-b border-[#dca74e] font-mono">
+                                {{ pet.attr }} PROPERTY
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-[#071426]/60 border-t border-[#1e3a61] flex-1 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-1.5">
+                                    <div v-if="pet.isEditing" class="flex items-center gap-1 w-full">
+                                        <input v-model="pet.name" class="bg-slate-900 border border-[#dca74e] text-xs px-1.5 py-0.5 rounded text-white w-full focus:outline-none" @keyup.enter="pet.isEditing = false">
+                                        <button @click="pet.isEditing = false" class="text-[10px] bg-emerald-700 px-1.5 py-0.5 rounded text-white">存</button>
+                                    </div>
+                                    <div v-else class="flex items-center justify-between w-full">
+                                        <span class="text-sm font-bold text-gray-200 hover:text-[#dca74e] cursor-pointer" @click="openDetail(pet)">{{ pet.name }}</span>
+                                        <span @click="pet.isEditing = true" class="text-[11px] text-gray-500 hover:text-[#dca74e] cursor-pointer select-none">✍️ 编辑名称</span>
+                                    </div>
+                                </div>
+                                <p class="text-gray-400 text-[11px] line-clamp-2 mb-3 leading-relaxed">{{ pet.story }}</p>
+                            </div>
+
+                            <div class="flex items-center justify-between pt-2 border-t border-slate-800/80">
+                                <div>
+                                    <span class="text-gray-500 text-[10px] block">当前得票数</span>
+                                    <span class="font-mono text-sm font-bold text-[#dca74e]">{{ pet.votes }} P</span>
+                                </div>
+                                <button 
+                                    @click="castVote(pet)" 
+                                    class="bg-gradient-to-r from-[#dca74e] to-[#bfa054] text-slate-950 text-xs font-bold px-3 py-1.5 rounded-sm hover:brightness-110 active:scale-95 transition-all"
+                                >
+                                    应援打榜
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="lg:col-span-1">
+                <div class="wiki-panel rounded p-4 sticky top-4">
+                    <div class="wiki-header-title pb-1.5 mb-3 flex items-center justify-between">
+                        <span class="text-[#dca74e] font-bold text-xs flex items-center gap-1">📊 实时数据总榜单</span>
+                        <span class="text-[9px] bg-emerald-500/20 text-emerald-400 px-1 rounded border border-emerald-500/30 animate-pulse">WIKI同步中</span>
+                    </div>
+
+                    <div class="space-y-1.5 max-h-[72vh] overflow-y-auto pr-1 custom-scroll">
+                        <div 
+                            v-for="(pet, idx) in leaderboard" 
+                            :key="pet.id" 
+                            class="flex items-center justify-between bg-[#051124]/70 border border-slate-900 p-2 rounded-sm hover:border-[#1e3a61]"
+                        >
+                            <div class="flex items-center gap-2">
+                                <span :class="['w-4 h-4 text-[10px] font-mono flex items-center justify-center font-bold rounded-sm', 
+                                               idx === 0 ? 'bg-[#dca74e] text-slate-950' : 
+                                               idx === 1 ? 'bg-slate-400 text-slate-950' : 
+                                               idx === 2 ? 'bg-[#a0733d] text-white' : 'bg-slate-800 text-gray-400']">
+                                    {{ idx + 1 }}
+                                </span>
+                                <span class="text-xs text-gray-300 font-medium">{{ pet.name }}</span>
+                            </div>
+                            <div class="flex items-center gap-2 font-mono text-xs">
+                                <span class="text-gray-400">{{ pet.votes }}</span>
+                                <span v-if="pet.trend === 'up'" class="text-[10px] text-emerald-400">▲</span>
+                                <span v-else-if="pet.trend === 'down'" class="text-[10px] text-rose-500">▼</span>
+                                <span v-else class="text-[10px] text-gray-600">■</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div v-if="activePet" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <div class="wiki-panel w-full max-w-2xl rounded overflow-hidden max-h-[85vh] overflow-y-auto flex flex-col animate-in fade-in duration-150">
+                
+                <div class="p-4 bg-[#051124] border-b border-[#1e3a61] flex justify-between items-center">
+                    <span class="text-xs text-[#dca74e] font-serif">WIKI 精灵核心数据条目</span>
+                    <button @click="closeDetail" class="text-gray-400 hover:text-white font-bold">✕</button>
+                </div>
+
+                <div class="p-5 space-y-5">
+                    <div class="flex flex-col sm:flex-row gap-4 bg-slate-950/40 p-3 rounded border border-slate-900">
+                        <img :src="activePet.img" class="w-full sm:w-44 h-32 object-cover border border-[#1e3a61]">
+                        <div class="space-y-2">
+                            <h2 class="text-xl font-bold text-white font-serif">{{ activePet.name }}</h2>
+                            <div class="text-xs text-gray-400">
+                                <span class="mr-4"><strong>主属性：</strong>{{ activePet.attr }}系</span>
+                                <span><strong>首次上线：</strong>{{ activePet.year }}年版本</span>
+                            </div>
+                            <p class="text-gray-400 text-xs leading-relaxed">{{ activePet.story }}</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="bg-[#051124]/60 p-3 rounded border border-slate-900">
+                            <h4 class="text-[#dca74e] font-bold text-xs mb-1.5 border-b border-slate-800 pb-1">⚔️ 推荐技能配置</h4>
+                            <p class="text-gray-300 text-xs">{{ activePet.skills }}</p>
+                        </div>
+                        <div class="bg-[#051124]/60 p-3 rounded border border-slate-900">
+                            <h4 class="text-[#dca74e] font-bold text-xs mb-1.5 border-b border-slate-800 pb-1">🎬 主线登场剧本</h4>
+                            <p class="text-gray-300 text-xs">{{ activePet.plot }}</p>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-slate-800 pt-3">
+                        <h4 class="text-[#dca74e] font-bold text-xs mb-2">💬 玩家共创短评区</h4>
+                        
+                        <div class="flex gap-2 mb-3">
+                            <input 
+                                v-model="newComment" 
+                                type="text" 
+                                placeholder="留下你对该角色的评语或拉票宣言吧..." 
+                                class="flex-1 bg-[#030a1c] border border-[#1e3a61] text-xs px-3 py-2 text-white rounded focus:outline-none focus:border-[#dca74e]"
+                                @keyup.enter="submitComment"
+                            >
+                            <button @click="submitComment" class="bg-[#102a45] hover:bg-[#1b436c] border border-[#1e3a61] text-[#dca74e] font-bold px-4 py-2 text-xs rounded transition-colors">发布</button>
+                        </div>
+
+                        <div class="space-y-1.5 max-h-32 overflow-y-auto pr-1 custom-scroll">
+                            <div v-for="(cmt, idx) in commentsMap[activePet.id] || []" :key="idx" class="bg-slate-950/50 p-2 rounded border border-slate-900 flex justify-between items-center text-xs">
+                                <span class="text-gray-300">{{ cmt }}</span>
+                                <span class="text-[9px] text-[#dca74e]/60 bg-[#dca74e]/5 px-1.5 py-0.5 border border-[#dca74e]/20 rounded-sm">前排留名</span>
+                            </div>
+                            <p v-if="!(commentsMap[activePet.id]?.length)" class="text-xs text-gray-600 text-center py-4">这里空空如也，快来留下你的安利吧！</p>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const { createApp, ref, computed } = Vue;
+
+        createApp({
+            setup() {
+                // 1. 全量王国大航海属性定义
+                const allAttributes = ref(['草', '火', '水', '电', '冰', '武', '毒', '幽灵', '恶魔', '龙', '神', '普通']);
+                const selectedAttributes = ref([...allAttributes.value]); 
+
+                const searchQuery = ref('');
+                const selectedYear = ref('');
+                const sortBy = ref('votesDesc');
+
+                // 2. 模拟图鉴底层数据
+                const pets = ref([
+                    { id: 1, name: '烈火战神', attr: '火', year: '2010', votes: 24500, trend: 'up', img: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600', story: '诞生于维苏威地底熔岩深处的王牌精灵，周身环绕不灭神火，是一代代老玩家最初的羁绊守护者。', skills: '暴支离病、大字爆、魔焰瞬击', plot: '作为远古经典三主宠之一火花的终极形态，在大航海新篇章中被赋予了全新的炎核觉醒能力。', isEditing: false },
+                    { id: 2, name: '圣藤草王', attr: '草', year: '2010', votes: 19800, trend: 'down', img: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600', story: '轻风山自然之力的代行者，能够操纵千百条神圣古藤，性情高傲温和，抗拒一切对自然的不敬行为。', skills: '圣藤控制、圣藤预言、强力汲取', plot: '旧世界传说级控场王，在后续剧情中驻守轻风山遗迹，是解开精灵世界古老封印的钥匙。', isEditing: false },
+                    { id: 3, name: '极光圣翼', attr: '神', year: '2026', votes: 31200, trend: 'up', img: 'https://images.unsplash.com/photo-1614850523459-c2f4c699c52e?w=600', story: '从极地苍穹的破碎时空中折射出的极光化身。神系巅峰战力之一，象征绝对的制裁与净化律令。', skills: '曙光破晓、圣翼庇护、极光审判', plot: '《洛克王国世界》大世界版本的序章指引精灵，引导玩家从最初的皇家研究院飞向浩瀚天空。', isEditing: false }
+                ]);
+
+                // 3. 弹窗与共创留言存储
+                const activePet = ref(null);
+                const newComment = ref('');
+                const commentsMap = ref({
+                    1: ['当年的老三主宠啊！烈火战神无敌！', 'Wiki配招推荐魔焰瞬击带走。'],
+                    2: ['草王控场时代简直在天梯横着走，情怀拉满。'],
+                    3: ['3D大世界的极光翅膀太酷炫了，这才是次世代！']
+                });
+
+                // 计算属性：统计全服总票数
+                const totalVotes = computed(() => {
+                    return pets.value.reduce((acc, cur) => acc + cur.votes, 0);
+                });
+
+                const toggleAttribute = (attr) => {
+                    const idx = selectedAttributes.value.indexOf(attr);
+                    if (idx > -1) selectedAttributes.value.splice(idx, 1);
+                    else selectedAttributes.value.push(attr);
+                };
+
+                const resetAttributes = () => {
+                    if (selectedAttributes.value.length === allAttributes.value.length) selectedAttributes.value = [];
+                    else selectedAttributes.value = [...allAttributes.value];
+                };
+
+                const castVote = (pet) => {
+                    pet.votes += 1;
+                    pet.trend = Math.random() > 0.5 ? 'up' : 'down';
+                };
+
+                const openDetail = (pet) => { activePet.value = pet; };
+                const closeDetail = () => { activePet.value = null; newComment.value = ''; };
+
+                // 敏感词/违规留言下架审核机制
+                const submitComment = () => {
+                    if (!newComment.value.trim()) return;
+
+                    const auditKeywords = ['垃圾', '毁了', '退游', '孤儿', '睿智', '引战'];
+                    const hasViolation = auditKeywords.some(keyword => newComment.value.includes(keyword));
+
+                    if (hasViolation) {
+                        alert('❌ 触发后台审核拦截：该留言可能包含对立引战或违规攻击言论，已自动做下架封锁处理！');
+                        return;
+                    }
+
+                    const pid = activePet.value.id;
+                    if (!commentsMap.value[pid]) commentsMap.value[pid] = [];
+                    commentsMap.value[pid].unshift(newComment.value);
+                    newComment.value = '';
+                };
+
+                const filteredPets = computed(() => {
+                    return pets.value
+                        .filter(pet => {
+                            const nameMatch = pet.name.includes(searchQuery.value);
+                            const attrMatch = selectedAttributes.value.includes(pet.attr);
+                            const yearMatch = selectedYear.value === '' || pet.year === selectedYear.value;
+                            return nameMatch && attrMatch && yearMatch;
+                        })
+                        .sort((a, b) => sortBy.value === 'votesDesc' ? b.votes - a.votes : a.votes - b.votes);
+                });
+
+                const leaderboard = computed(() => {
+                    return [...pets.value].sort((a, b) => b.votes - a.votes);
+                });
+
+                return {
+                    allAttributes, selectedAttributes, searchQuery, selectedYear, sortBy,
+                    pets, totalVotes, activePet, newComment, commentsMap,
+                    toggleAttribute, resetAttributes, castVote, openDetail, closeDetail, submitComment,
+                    filteredPets, leaderboard
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
